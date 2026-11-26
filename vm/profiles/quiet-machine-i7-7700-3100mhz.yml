@@ -40,6 +40,8 @@ vm_machine_profile:
     # hardware counters and kernel stacks for perf and async-profiler, kernel symbols visible
     kernel.perf_event_paranoid: 1
     kernel.kptr_restrict: 0
+    # per-task block I/O and run-queue delays (pidstat -d iodelay, getdelays, /proc/<pid>/stat)
+    kernel.task_delayacct: 1
   disabled_services:
     systemd:
     - apt-daily.timer
