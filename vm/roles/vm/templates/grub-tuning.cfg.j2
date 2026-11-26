@@ -1,0 +1,2 @@
+# Managed by hm-gitops: kernel command line of machine profile {{ hm_machine_profile.tuning.tuned_profile }}.
+GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} {{ hm_machine_profile.tuning.kernel_cmdline | join(' ') }}"

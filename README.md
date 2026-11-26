@@ -158,7 +158,22 @@ The Flux Bootstrap workflow retrieves kubeconfig over pinned SSH and uses a loca
 
 Alpine/OpenRC and Ubuntu/Debian/systemd share the same inventory, role profile and Flux workloads. Minimal Alpine images get Python through Ansible `raw` before fact gathering. The kernel must support cgroup v2 CPU/memory/pids/cpuset, overlayfs, bridge netfilter and WireGuard. Bootstrap checks prerequisites and starts the private network, firewall and cgroups before K3s.
 
-The shared profile controls kubelet reservations/evictions, pod limits, sysctls and required modules. Optional daemons, cron and automatic package updates are disabled; upgrades and reboots are explicit maintenance. Central monitoring stays off small agents. Reimaging is a planned outage: verify replacement SSH trust, reuse logical identity, then check node readiness, services, probes and reboot persistence. Git retains client UUIDs; OS rollback requires rebuilding the machine.
+The shared machine profile ([vm/profiles/k3s-node.yml](vm/profiles/k3s-node.yml)) controls sysctls, required modules and disabled daemons; the cluster profile adds kubelet reservations/evictions and pod limits. Optional daemons, cron and automatic package updates are disabled; upgrades and reboots are explicit maintenance. Central monitoring stays off small agents. Reimaging is a planned outage: verify replacement SSH trust, reuse logical identity, then check node readiness, services, probes and reboot persistence. Git retains client UUIDs; OS rollback requires rebuilding the machine.
+
+### Machine profiles and the performance-testing host
+
+Host policy lives in shared machine profiles under [vm/profiles/](vm/profiles/); a cluster's `profile.yml` selects one with `machine_profile`, and its `hosts.yml` lists only where to deploy. A profile with `kubernetes: false` gets the shared host policy without the private network, firewall or K3s.
+
+[quiet-machine-i7-7700-3100mhz](vm/profiles/quiet-machine-i7-7700-3100mhz.yml) is a quiet machine for performance measurement, named after the hardware class and clock it was measured on: a fixed CPU clock and no power saving through a tuned profile, the kernel command line through a grub drop-in, device power management through a udev rule, no background jobs, and hardware counters open to profilers. The `performance-testing` cluster runs it on one home-network host without a fixed address, so its SSH key is pinned by name and its current IPv4 comes from the environment:
+
+```sh
+HM_PERFORMANCE_TESTING_HOST=$(dscacheutil -q host -a name thinkcentre-m710q.local | awk '/ip_address/{print $2}') \
+ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/vm/ssh_known_hosts" \
+  ./vm/k3s-bootstrap.sh \
+  -e vm_hosts_file="$PWD/cluster/clusters/performance-testing/hosts.yml" -e hm_action=deploy
+```
+
+Provisioning does not reboot: reboot when it reports pending kernel arguments, then check with `sudo tuned-adm verify`.
 
 ## Services and networking
 

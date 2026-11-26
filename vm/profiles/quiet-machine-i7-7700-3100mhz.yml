@@ -1,0 +1,96 @@
+# Shared machine profile: a quiet machine for performance measurement on an Intel Core i7-7700 (Kaby Lake, 4 cores)
+# in a ThinkCentre Tiny-class chassis, clocked at a fixed 3.1 GHz. No Kubernetes. No power saving, no background
+# jobs, and full access to hardware counters for profilers, so that runs on the same host compare to each other.
+# CPU vulnerability mitigations are off: results never transfer across hosts anyway.
+vm_machine_profile:
+  kubernetes: false
+  apply_security: true
+  # home network host: no firewall or fail2ban, key-only SSH
+  auto_firewall: false
+  firewall_allowed_tcp:
+  - 22
+  auto_fail2ban: false
+  automatic_package_updates: false
+  auto_ssh_harden: true
+  extra_packages:
+  - tuned
+  - linux-tools-common
+  - numactl
+  - sysstat
+  - iw
+  - chrony
+  - jq
+  - bc
+  - stress-ng
+  - python3-venv
+  - git
+  - unzip
+  # packages that change the host by themselves
+  removed_packages:
+  - snapd
+  - unattended-upgrades
+  shared_root_mount: false
+  transparent_hugepages: madvise
+  kernel_modules: []
+  sysctls:
+    vm.swappiness: 1
+    vm.max_map_count: 1048576
+    kernel.numa_balancing: 0
+    kernel.watchdog: 0
+    # hardware counters and kernel stacks for perf and async-profiler, kernel symbols visible
+    kernel.perf_event_paranoid: 1
+    kernel.kptr_restrict: 0
+  disabled_services:
+    systemd:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer
+    - apt-daily.service
+    - apt-daily-upgrade.service
+    - unattended-upgrades.service
+    - man-db.timer
+    - fstrim.timer
+    - motd-news.timer
+    - fwupd.service
+    - fwupd-refresh.timer
+    - e2scrub_all.timer
+    - dpkg-db-backup.timer
+    - logrotate.timer
+    - update-notifier-download.timer
+    - update-notifier-motd.timer
+    - xfs_scrub_all.timer
+    - sysstat-collect.timer
+    - sysstat-summary.timer
+    - sysstat-rotate.timer
+    - packagekit.service
+    - multipathd.service
+    - multipathd.socket
+    - ModemManager.service
+    - udisks2.service
+    - bluetooth.service
+    # daemons that move power, thermal or IRQ placement behind the measurement's back
+    - thermald.service
+    - irqbalance.service
+    openrc: []
+  tuning:
+    tuned_profile: quiet-machine-i7-7700-3100mhz
+    # Highest fixed clock whose plateau under the heaviest all-core load (stress-ng --cpu-method fft, 4 cores,
+    # 8 min, closed Tiny chassis) stays <= 85 C with no thermal throttling: 82.3 C at 28.7 W. 3.3 GHz reaches
+    # 88 C; turbo is disabled in the BIOS.
+    cpu_clock_khz: 3100000
+    # no SMT, C1 only, OS-controlled P-states, no watchdogs, no mitigations, no PCIe/NVMe link power saving, no audio
+    kernel_cmdline:
+    - nosmt
+    - intel_idle.max_cstate=1
+    - processor.max_cstate=1
+    - intel_pstate=passive
+    - nmi_watchdog=0
+    - nowatchdog
+    - mitigations=off
+    - pcie_aspm=off
+    - nvme_core.default_ps_max_latency_us=0
+    # headless: the onboard audio driver puts its PCI device back on runtime power management
+    - modprobe.blacklist=snd_hda_intel
+    wifi_power_save: false
+    swap: false
+    noatime: true
+    hold_kernel: true

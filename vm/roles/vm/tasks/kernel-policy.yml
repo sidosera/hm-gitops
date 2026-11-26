@@ -4,6 +4,7 @@
   register: hm_cgroup_controllers
   changed_when: false
   check_mode: false
+  when: hm_kubernetes | default(true) | bool
 - name: Require kernel support before installing Kubernetes
   ansible.builtin.assert:
     that:
@@ -12,6 +13,7 @@
       - "'pids' in hm_cgroup_controllers.stdout.split()"
       - "'cpuset' in hm_cgroup_controllers.stdout.split()"
     fail_msg: "The running host kernel needs cgroup v2 CPU, memory, pids and cpuset controllers. Correct boot settings and reboot before joining; provisioning does not reboot hosts."
+  when: hm_kubernetes | default(true) | bool
 # node-exporter's read-only HostToContainer mount needs shared host mounts.
 # Persist this in the existing mount configuration; no extra boot service.
 - name: Persist shared root mount propagation
@@ -71,6 +73,7 @@
     dest: /etc/modules-load.d/hm-kubernetes.conf
     mode: '0644'
     content: "{{ hm_machine_profile.kernel_modules | join('\n') }}\n"
+  when: hm_machine_profile.kernel_modules | length > 0
 - name: Load required kernel modules before joining
   ansible.builtin.command:
     argv: [modprobe, '{{ item }}']

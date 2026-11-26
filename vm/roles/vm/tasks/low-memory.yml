@@ -1,16 +1,19 @@
 ---
-- name: Apply the cluster kernel and memory profile before Kubernetes
+- name: Apply the machine profile's kernel and memory policy before Kubernetes
   ansible.builtin.include_tasks: kernel-policy.yml
-- name: Keep IPv6 router advertisements while forwarding pod traffic
+- name: Name the sysctl file after the host kind
+  ansible.builtin.set_fact:
+    hm_sysctl_file: "/etc/sysctl.d/90-hm-{{ 'kubernetes' if hm_kubernetes | default(true) | bool else 'host' }}.conf"
+- name: Persist the machine profile's sysctls
   ansible.builtin.copy:
-    dest: /etc/sysctl.d/90-hm-kubernetes.conf
+    dest: "{{ hm_sysctl_file }}"
     mode: '0644'
     content: |
       {% for key, value in hm_machine_profile.sysctls | dictsort %}
       {{ key }}={{ value }}
       {% endfor %}
-- name: Apply IPv6 router advertisement setting
-  ansible.builtin.command: sysctl -p /etc/sysctl.d/90-hm-kubernetes.conf
+- name: Apply the machine profile's sysctls
+  ansible.builtin.command: sysctl -p {{ hm_sysctl_file }}
   changed_when: false
 - name: Disable optional background services
   ansible.builtin.include_tasks: background-services.yml

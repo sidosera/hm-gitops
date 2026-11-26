@@ -27,6 +27,24 @@
     file: "{{ hm_inventory_file | dirname }}/profile.yml"
   when: hm_action in ['deploy', 'teardown']
 
+- name: Assert the cluster selects a shared machine profile
+  ansible.builtin.assert:
+    that:
+      - vm_cluster_profile.machine_profile is defined
+      - vm_cluster_profile.machine_profile is match('^[a-z0-9]+(-[a-z0-9]+)*$')
+    fail_msg: Set vm_cluster_profile.machine_profile to the name of a profile in vm/profiles/.
+  when: hm_action in ['deploy', 'teardown']
+
+- name: Load the shared machine profile
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir | dirname }}/profiles/{{ vm_cluster_profile.machine_profile }}.yml"
+  when: hm_action in ['deploy', 'teardown']
+
+- name: Note whether the cluster runs Kubernetes
+  ansible.builtin.set_fact:
+    hm_kubernetes: "{{ vm_machine_profile.kubernetes | bool }}"
+  when: hm_action in ['deploy', 'teardown']
+
 - name: Assert cluster inventory structure present
   ansible.builtin.assert:
     that:
@@ -39,19 +57,38 @@
       Set vm_hosts in the selected hosts file and ansible_user in vm/group_vars/all.yml.
   when: hm_action in ['deploy', 'teardown']
 
+- name: Validate the shared host policy
+  ansible.builtin.assert:
+    that:
+      - not (vm_machine_profile.automatic_package_updates | bool)
+      - vm_machine_profile.transparent_hugepages in ['never', 'madvise', 'always']
+    fail_msg: Invalid machine profile.
+  when: hm_action in ['deploy', 'teardown']
+
 - name: Validate the shared kernel and role policy
   ansible.builtin.assert:
     that:
       - vm_cluster_profile.k3s_version is match('^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$')
-      - not (vm_cluster_profile.host.automatic_package_updates | bool)
-      - vm_cluster_profile.host.cgroup_mode == 'unified'
-      - vm_cluster_profile.host.transparent_hugepages in ['never', 'madvise', 'always']
-      - vm_cluster_profile.host.kernel_modules | difference(['overlay', 'br_netfilter', 'wireguard']) | length == 0
-      - vm_cluster_profile.host.sysctls.keys() | difference(['net.ipv6.conf.all.accept_ra', 'net.ipv6.conf.default.accept_ra']) | length == 0
+      - vm_machine_profile.cgroup_mode == 'unified'
+      - vm_machine_profile.kernel_modules | difference(['overlay', 'br_netfilter', 'wireguard']) | length == 0
+      - vm_machine_profile.sysctls.keys() | difference(['net.ipv6.conf.all.accept_ra', 'net.ipv6.conf.default.accept_ra']) | length == 0
       - vm_cluster_profile.roles.keys() | sort == ['agent', 'control_plane']
       - vm_hosts | intersect(vm_agent_hosts | default([])) | length == 0
     fail_msg: Invalid cluster profile or overlapping control-plane/agent inventory.
-  when: hm_action in ['deploy', 'teardown']
+  when:
+    - hm_action in ['deploy', 'teardown']
+    - hm_kubernetes | bool
+
+- name: Validate the measurement tuning
+  ansible.builtin.assert:
+    that:
+      - vm_machine_profile.tuning.kernel_cmdline is sequence
+      - vm_machine_profile.tuning.cpu_clock_khz | int > 0
+      - vm_machine_profile.tuning.tuned_profile == vm_cluster_profile.machine_profile
+    fail_msg: A tuned machine profile needs a kernel command line, a fixed cpu_clock_khz and a tuned profile of its own name.
+  when:
+    - hm_action == 'deploy'
+    - vm_machine_profile.tuning is defined
 
 - name: Restrict role configuration to supported resource settings
   ansible.builtin.assert:
@@ -59,7 +96,9 @@
       - item.value.k3s_config.keys() | difference(['kubelet-arg', 'kube-proxy-arg']) | length == 0
     fail_msg: Role configuration must not override node identity, join credentials or networking.
   loop: "{{ vm_cluster_profile.roles | dict2items }}"
-  when: hm_action in ['deploy', 'teardown']
+  when:
+    - hm_action in ['deploy', 'teardown']
+    - hm_kubernetes | bool
 
 - name: Assert VM hosts are plain IPv4 addresses
   ansible.builtin.assert:
@@ -67,7 +106,8 @@
       - item is string
       - item is match('^[0-9]{1,3}(\\.[0-9]{1,3}){3}$')
     fail_msg: >-
-      vm_hosts must contain only IPv4 addresses. Set vm_node_ipv6 separately for IPv6.
+      vm_hosts must contain only IPv4 addresses. Set vm_node_ipv6 separately for IPv6. A host without a fixed address
+      takes it from the environment variable its hosts.yml names.
   loop: "{{ vm_hosts + (vm_agent_hosts | default([])) }}"
   when: hm_action in ['deploy', 'teardown']
 
@@ -77,7 +117,9 @@
       - vm_node_settings[item].role == ('agent' if item in (vm_agent_hosts | default([])) else 'control_plane')
     fail_msg: Each host role must match its control-plane or agent inventory group.
   loop: "{{ vm_hosts + (vm_agent_hosts | default([])) }}"
-  when: hm_action in ['deploy', 'teardown']
+  when:
+    - hm_action in ['deploy', 'teardown']
+    - hm_kubernetes | bool
 
 - name: Validate private network identities before connecting to hosts
   ansible.builtin.assert:
@@ -89,13 +131,17 @@
       - vm_node_settings[item].zone is match('^[a-z0-9]+(-[a-z0-9]+)*$')
     fail_msg: Invalid or duplicate private network identity.
   loop: "{{ vm_hosts + (vm_agent_hosts | default([])) }}"
-  when: hm_action in ['deploy', 'teardown']
+  when:
+    - hm_action in ['deploy', 'teardown']
+    - hm_kubernetes | bool
 
 - name: Validate inventory addresses and logical slots without contacting hosts
   ansible.builtin.command:
     argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/../../scripts/cluster_inventory.py', --inventory, '{{ hm_inventory_file }}', --validate-only]
   changed_when: false
-  when: hm_action == 'deploy'
+  when:
+    - hm_action == 'deploy'
+    - hm_kubernetes | bool
 
 - name: Resolve bootstrap host
   ansible.builtin.set_fact:
@@ -109,12 +155,13 @@
       - vm
     ansible_host: "{{ item }}"
     ansible_user: "{{ vm_node_settings[item].user | default(ansible_user) }}"
+    ansible_ssh_extra_args: "{{ ('-o HostKeyAlias=' + vm_host_key_alias) if vm_host_key_alias is defined else '' }}"
     hm_bootstrap_host: "{{ hm_bootstrap_host_name }}"
-    hm_bootstrap_api_host: "{{ vm_node_settings[hm_bootstrap_host_name].private_ipv4 }}"
+    hm_bootstrap_api_host: "{{ vm_node_settings[hm_bootstrap_host_name].private_ipv4 | default('') }}"
     hm_inventory_file: "{{ hm_inventory_file }}"
-    hm_private_ipv6: "{{ vm_node_settings[item].private_ipv6 }}"
-    hm_private_ipv4: "{{ vm_node_settings[item].private_ipv4 }}"
-    hm_network: "{{ vm_cluster_profile.network }}"
+    hm_private_ipv6: "{{ vm_node_settings[item].private_ipv6 | default('') }}"
+    hm_private_ipv4: "{{ vm_node_settings[item].private_ipv4 | default('') }}"
+    hm_network: "{{ vm_cluster_profile.network | default({}) }}"
     hm_cluster_machines: "{{ vm_node_settings }}"
     hm_is_bootstrap: "{{ item == hm_bootstrap_host_name }}"
     hm_node_ipv6: "{{ vm_node_settings[item].ipv6 | default(vm_node_ipv6 | default('')) }}"
@@ -125,16 +172,17 @@
     hm_node_pop: "{{ vm_node_settings[item]['pop'] | default('') }}"
     hm_node_host: "{{ vm_node_settings[item].host | default('') }}"
     hm_cluster_name: "{{ hm_cluster_name }}"
-    hm_node_role: "{{ vm_node_settings[item].role }}"
-    hm_is_agent: "{{ vm_node_settings[item].role == 'agent' }}"
-    hm_role_profile: "{{ vm_cluster_profile.roles[vm_node_settings[item].role] }}"
+    hm_node_role: "{{ vm_node_settings[item].role | default('') }}"
+    hm_is_agent: "{{ (vm_node_settings[item].role | default('')) == 'agent' }}"
+    hm_role_profile: "{{ (vm_cluster_profile.roles | default({}))[vm_node_settings[item].role | default('')] | default({}) }}"
     hm_node_taints: "{{ vm_node_settings[item].taints | default([]) }}"
     hm_edge_node: "{{ vm_node_settings[item].edge | default(false) }}"
     hm_service_lb: "{{ vm_node_settings[item].service_lb | default(false) }}"
     hm_cluster_peer_ipv6: "{{ vm_node_settings.values() | map(attribute='ipv6', default='') | list }}"
     hm_cluster_peers: "{{ vm_hosts + (vm_agent_hosts | default([])) }}"
-    hm_k3s_version: "{{ vm_cluster_profile.k3s_version }}"
-    hm_machine_profile: "{{ vm_cluster_profile.host }}"
+    hm_k3s_version: "{{ vm_cluster_profile.k3s_version | default('') }}"
+    hm_machine_profile: "{{ vm_machine_profile }}"
+    hm_kubernetes: "{{ hm_kubernetes }}"
     hm_action: "{{ hm_action }}"
   loop: "{{ vm_hosts + (vm_agent_hosts | default([])) }}"
   when: hm_action in ['deploy', 'teardown']

@@ -12,6 +12,7 @@ from jinja2.nativetypes import NativeEnvironment
 ROOT = Path(__file__).resolve().parents[1]
 TASKS = ROOT / 'vm/roles/vm/tasks'
 PROFILE = yaml.safe_load((ROOT / 'cluster/clusters/hm-cluster/profile.yml').read_text())['vm_cluster_profile']
+MACHINE = yaml.safe_load((ROOT / 'vm/profiles' / (PROFILE['machine_profile'] + '.yml')).read_text())['vm_machine_profile']
 
 
 def tasks(name):
@@ -32,7 +33,7 @@ class ClusterProfileTests(unittest.TestCase):
         runtime = next(t['ansible.builtin.shell'] for t in policy if 'ansible.builtin.shell' in t)
         for mode in ['never', 'madvise']:
             with self.subTest(mode=mode):
-                context = {'hm_machine_profile': {**PROFILE['host'], 'transparent_hugepages': mode}}
+                context = {'hm_machine_profile': {**MACHINE, 'transparent_hugepages': mode}}
                 scripts = [self.env.from_string(s).render(context) for s in [openrc, runtime]]
                 for script in scripts:
                     subprocess.run(['/bin/sh', '-n'], input=script, text=True, check=True)

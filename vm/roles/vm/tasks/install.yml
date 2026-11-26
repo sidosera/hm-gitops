@@ -2,10 +2,25 @@
 - name: Prepare Alpine kernel and service prerequisites
   ansible.builtin.include_tasks: alpine.yml
   when: ansible_distribution == 'Alpine'
+- name: Converge a host that runs no Kubernetes
+  when: not (hm_kubernetes | default(true) | bool)
+  block:
+  - name: Disable automatic package maintenance
+    ansible.builtin.include_tasks: updates.yml
+  - name: SSH hardening snippet
+    ansible.builtin.include_tasks: ssh-hardening.yml
+    when: (hm_machine_profile.auto_ssh_harden | default(hm_auto_ssh_harden)) | bool
+  - ansible.builtin.include_tasks: low-memory.yml
+  - name: Tune the host for measurement
+    ansible.builtin.include_tasks: tuning.yml
+    when: hm_machine_profile.tuning is defined
 - name: Establish private host transport before Kubernetes
   ansible.builtin.include_tasks: private-network.yml
+  when: hm_kubernetes | default(true) | bool
 - name: Converge Kubernetes only after private transport preparation
-  when: not (hm_prepare_network_only | default(false) | bool)
+  when:
+  - hm_kubernetes | default(true) | bool
+  - not (hm_prepare_network_only | default(false) | bool)
   block:
   - name: Host hardening (UFW, SSH snippet, etc.)
     ansible.builtin.include_tasks: security.yml

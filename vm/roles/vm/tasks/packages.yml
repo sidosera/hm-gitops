@@ -10,6 +10,14 @@
     state: present
     update_cache: true
   when: ansible_os_family == 'Debian'
+- name: Remove packages the machine profile excludes on Debian-family hosts
+  ansible.builtin.apt:
+    name: "{{ hm_machine_profile.removed_packages }}"
+    state: absent
+    purge: true
+  when:
+    - ansible_os_family == 'Debian'
+    - hm_machine_profile.removed_packages | default([]) | length > 0
 - name: Install base packages on Alpine
   community.general.apk:
     name: "{{ hm_platform_packages + hm_base_packages + (hm_machine_profile.extra_packages | default([])) }}"

@@ -1,0 +1,19 @@
+# Managed by hm-gitops: runtime tuning of machine profile {{ hm_machine_profile.tuning.tuned_profile }}.
+# Sysctls, transparent huge pages and disabled services are applied by the shared host policy; device runtime power
+# management by a udev rule, as drivers reset it when they bind.
+# Check with: tuned-adm verify
+[main]
+summary=Fixed {{ (hm_machine_profile.tuning.cpu_clock_khz | int / 1000) | int }} MHz CPU clock and no power saving for performance measurement
+
+[cpu]
+governor=performance
+energy_perf_bias=performance
+no_turbo=1
+
+[sysfs]
+# fixed clock: max before min so min never exceeds max
+/sys/devices/system/cpu/cpu*/cpufreq/scaling_max_freq={{ hm_machine_profile.tuning.cpu_clock_khz }}
+/sys/devices/system/cpu/cpu*/cpufreq/scaling_min_freq={{ hm_machine_profile.tuning.cpu_clock_khz }}
+
+[usb]
+autosuspend=0

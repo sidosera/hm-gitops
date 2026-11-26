@@ -56,7 +56,8 @@ class APIFirewallTests(unittest.TestCase):
             rendered = render(script, agent=agent)
             self.assertNotIn('ufw allow 6443', rendered)
         profile = yaml.safe_load((ROOT / 'cluster/clusters/hm-cluster/profile.yml').read_text())['vm_cluster_profile']
-        self.assertNotIn(6443, profile['host']['firewall_allowed_tcp'])
+        machine = yaml.safe_load((ROOT / 'vm/profiles' / (profile['machine_profile'] + '.yml')).read_text())['vm_machine_profile']
+        self.assertNotIn(6443, machine['firewall_allowed_tcp'])
         self.assertTrue(any(task.get('ansible.builtin.include_tasks') == 'api-firewall.yml' for task in security))
 
 

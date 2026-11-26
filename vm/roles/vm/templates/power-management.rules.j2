@@ -1,0 +1,7 @@
+# Managed by hm-gitops: no power saving for machine profile {{ hm_machine_profile.tuning.tuned_profile }}.
+# Every PCI device stays powered: drivers turn runtime power management on when they bind.
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{power/control}="on"
+{% if not (hm_machine_profile.tuning.wifi_power_save | default(true) | bool) %}
+# Wi-Fi power saving adds latency spikes to every packet.
+ACTION=="add", SUBSYSTEM=="net", KERNEL=="wl*", RUN+="/usr/sbin/iw dev $name set power_save off"
+{% endif %}

@@ -6,9 +6,9 @@
   hosts: all
   gather_facts: false
   vars_files:
-    - ../../cluster/clusters/hm-cluster/profile.yml
+    - ../../vm/profiles/k3s-node.yml
   vars:
-    hm_machine_profile: "{{ vm_cluster_profile.host }}"
+    hm_machine_profile: "{{ vm_machine_profile }}"
   pre_tasks:
     - ansible.builtin.include_tasks: ../../vm/tasks/python-bootstrap.yml
     - name: Account for the container test harness PID 1
