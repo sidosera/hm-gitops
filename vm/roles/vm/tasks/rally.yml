@@ -1,0 +1,84 @@
+---
+# The benchmark server of minirally: the stock Rally daemon, esrallyd, from the Rally fork's wheel, as a service of the
+# administrator. It finds the coordinator on the client and is found by it through mDNS names, so the host runs avahi
+# with the nss-mdns resolver. Rally keeps its state in the administrator's ~/.rally.
+- name: Require a Debian-family x86_64 host with systemd for the Rally daemon
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == 'Debian'
+      - ansible_service_mgr == 'systemd'
+      - ansible_architecture == 'x86_64'
+    fail_msg: The Rally daemon supports Debian-family x86_64 hosts with systemd.
+
+- name: Resolve and publish mDNS names
+  ansible.builtin.apt:
+    name:
+      - avahi-daemon
+      - libnss-mdns
+    state: present
+
+- name: Run avahi at boot
+  ansible.builtin.systemd_service:
+    name: avahi-daemon
+    enabled: true
+    state: started
+
+- name: Create the directories of Rally's Python and wheels
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - "/opt/python-{{ hm_rally_python_version }}"
+    - /opt/rally-wheels
+
+- name: Download Rally's Python
+  ansible.builtin.get_url:
+    url: "{{ hm_rally_python_url }}"
+    checksum: "{{ hm_rally_python_checksum }}"
+    dest: "/usr/local/src/cpython-{{ hm_rally_python_version }}.tar.gz"
+    mode: '0644'
+
+- name: Unpack Rally's Python
+  ansible.builtin.unarchive:
+    src: "/usr/local/src/cpython-{{ hm_rally_python_version }}.tar.gz"
+    dest: "/opt/python-{{ hm_rally_python_version }}"
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    creates: "/opt/python-{{ hm_rally_python_version }}/bin/python3"
+
+- name: Copy the Rally wheel
+  ansible.builtin.copy:
+    src: "{{ hm_rally.wheel }}"
+    dest: "/opt/rally-wheels/{{ hm_rally.wheel | basename }}"
+    owner: root
+    group: root
+    mode: '0644'
+  register: hm_rally_wheel
+
+# A wheel rebuilt from uncommitted changes keeps its version, so a changed wheel is always reinstalled.
+- name: Install Rally into its virtual environment
+  ansible.builtin.pip:
+    name: "/opt/rally-wheels/{{ hm_rally.wheel | basename }}"
+    state: "{{ 'forcereinstall' if hm_rally_wheel.changed else 'present' }}"
+    virtualenv: /opt/rally
+    virtualenv_command: "/opt/python-{{ hm_rally_python_version }}/bin/python3 -m venv"
+  register: hm_rally_install
+
+- name: Install the Rally daemon service
+  ansible.builtin.template:
+    src: esrallyd.service.j2
+    dest: /etc/systemd/system/esrallyd.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: hm_rally_unit
+
+- name: Run the Rally daemon at boot
+  ansible.builtin.systemd_service:
+    name: esrallyd
+    daemon_reload: "{{ hm_rally_unit.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if (hm_rally_unit.changed or hm_rally_install.changed) else 'started' }}"

@@ -100,6 +100,21 @@
     - hm_action in ['deploy', 'teardown']
     - hm_kubernetes | bool
 
+- name: Validate the Rally daemon
+  ansible.builtin.assert:
+    that:
+      - not hm_kubernetes | bool
+      - vm_cluster_profile.rally.node is match('^[A-Za-z0-9-]+\\.local$')
+      - vm_cluster_profile.rally.coordinator | length > 0
+      - vm_cluster_profile.rally.wheel is match('.*/esrally-[^/]+-py3-none-any\\.whl$')
+      - vm_cluster_profile.rally.wheel is file
+    fail_msg: >-
+      A Rally daemon runs on a host without Kubernetes, under the host's mDNS name, from a Rally wheel on the
+      controller: set HM_RALLY_WHEEL to the wheel that `uv build` made in the Rally fork.
+  when:
+    - hm_action == 'deploy'
+    - vm_cluster_profile.rally is defined
+
 - name: Assert VM hosts are plain IPv4 addresses
   ansible.builtin.assert:
     that:
@@ -182,6 +197,8 @@
     hm_cluster_peers: "{{ vm_hosts + (vm_agent_hosts | default([])) }}"
     hm_k3s_version: "{{ vm_cluster_profile.k3s_version | default('') }}"
     hm_machine_profile: "{{ vm_machine_profile }}"
+    # the wheel relative to the controller working directory, as Ansible would look it up in the role
+    hm_rally: "{{ vm_cluster_profile.rally | combine({'wheel': vm_cluster_profile.rally.wheel | realpath}) if vm_cluster_profile.rally is defined else {} }}"
     hm_kubernetes: "{{ hm_kubernetes }}"
     hm_action: "{{ hm_action }}"
   loop: "{{ vm_hosts + (vm_agent_hosts | default([])) }}"

@@ -1,2 +1,11 @@
 vm_cluster_profile:
   machine_profile: quiet-machine-i7-7700-3100mhz
+  # The benchmark server of minirally (docs/design/minirally.md in the Rally fork, branch minirally): the stock Rally
+  # daemon, esrallyd, which joins the Rally coordinator on the client. Both ends find each other by mDNS name.
+  rally:
+    # this host's own mDNS name
+    node: thinkcentre-m710q.local
+    # the client that runs the coordinator, the metrics store and the inputs
+    coordinator: "{{ lookup('ansible.builtin.env', 'HM_RALLY_COORDINATOR') | default('Sergeys-MacBook-Pro.local', true) }}"
+    # the fork's wheel on the controller, built with `uv build` in the fork
+    wheel: "{{ lookup('ansible.builtin.env', 'HM_RALLY_WHEEL') }}"

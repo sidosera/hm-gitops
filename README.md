@@ -167,6 +167,7 @@ Host policy lives in shared machine profiles under [vm/profiles/](vm/profiles/);
 [quiet-machine-i7-7700-3100mhz](vm/profiles/quiet-machine-i7-7700-3100mhz.yml) is a quiet machine for performance measurement, named after the hardware class and clock it was measured on: a fixed CPU clock and no power saving through a tuned profile, the kernel command line through a grub drop-in, device power management through a udev rule, no background jobs, and hardware counters open to profilers. The `performance-testing` cluster runs it on one home-network host without a fixed address, so its SSH key is pinned by name and its current IPv4 comes from the environment:
 
 ```sh
+HM_RALLY_WHEEL=$(ls -t ../rally/dist/esrally-*-py3-none-any.whl | head -1) \
 HM_PERFORMANCE_TESTING_HOST=$(dscacheutil -q host -a name thinkcentre-m710q.local | awk '/ip_address/{print $2}') \
 ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/vm/ssh_known_hosts" \
   ./vm/k3s-bootstrap.sh \
@@ -174,6 +175,8 @@ ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyC
 ```
 
 Provisioning does not reboot: reboot when it reports pending kernel arguments, then check with `sudo tuned-adm verify`.
+
+The host is also the benchmark server of minirally, a thin wrapper around Rally (branch `minirally` of a Rally fork, `docs/design/minirally.md` there): the `esrallyd` service runs the stock Rally daemon from the fork's wheel (`uv build` in the fork, passed in `HM_RALLY_WHEEL`) on a pinned standalone CPython 3.13, as the SSH administrator, and joins the Rally coordinator on the client by mDNS name, `Sergeys-MacBook-Pro.local` unless `HM_RALLY_COORDINATOR` names another. Both names resolve when the service starts: restart it after an address changes.
 
 ## Services and networking
 
