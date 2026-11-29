@@ -1,14 +1,14 @@
 ---
-# The benchmark server of minirally: the stock Rally daemon, esrallyd, from the Rally fork's wheel, as a service of the
-# administrator. It finds the coordinator on the client and is found by it through mDNS names, so the host runs avahi
-# with the nss-mdns resolver and publishes its role's name. Rally keeps its state in the administrator's ~/.rally.
-- name: Require a Debian-family x86_64 host with systemd for the Rally daemon
+# The benchmark agent of minirally: the client runs each race over SSH as a plain local `esrally race` of the
+# administrator, from the Rally fork's wheel, with the client's metrics store and inputs forwarded to loopback. The
+# client finds the host by its role's mDNS name, so the host runs avahi. Rally keeps its state in ~/.rally.
+- name: Require a Debian-family x86_64 host with systemd for the Rally agent
   ansible.builtin.assert:
     that:
       - ansible_os_family == 'Debian'
       - ansible_service_mgr == 'systemd'
       - ansible_architecture == 'x86_64'
-    fail_msg: The Rally daemon supports Debian-family x86_64 hosts with systemd.
+    fail_msg: The Rally agent supports Debian-family x86_64 hosts with systemd.
 
 - name: Resolve and publish mDNS names
   ansible.builtin.apt:
@@ -79,20 +79,36 @@
     state: "{{ 'forcereinstall' if hm_rally_wheel.changed else 'present' }}"
     virtualenv: /opt/rally
     virtualenv_command: "/opt/python-{{ hm_rally_python_version }}/bin/python3 -m venv"
-  register: hm_rally_install
 
-- name: Install the Rally daemon service
-  ansible.builtin.template:
-    src: esrallyd.service.j2
-    dest: /etc/systemd/system/esrallyd.service
+# Non-interactive SSH sessions find /usr/local/bin on the default PATH.
+- name: Put esrally on the PATH
+  ansible.builtin.file:
+    src: /opt/rally/bin/esrally
+    dest: /usr/local/bin/esrally
+    state: link
     owner: root
     group: root
-    mode: '0644'
-  register: hm_rally_unit
 
-- name: Run the Rally daemon at boot
+# Races ran through a Rally daemon before; they run over SSH now.
+- name: Look for the superseded Rally daemon service
+  ansible.builtin.stat:
+    path: /etc/systemd/system/esrallyd.service
+  register: hm_rally_old_unit
+
+- name: Stop and disable the superseded Rally daemon
   ansible.builtin.systemd_service:
     name: esrallyd
-    daemon_reload: "{{ hm_rally_unit.changed }}"
-    enabled: true
-    state: "{{ 'restarted' if (hm_rally_unit.changed or hm_rally_install.changed) else 'started' }}"
+    state: stopped
+    enabled: false
+  when: hm_rally_old_unit.stat.exists
+
+- name: Remove the superseded Rally daemon service
+  ansible.builtin.file:
+    path: /etc/systemd/system/esrallyd.service
+    state: absent
+  register: hm_rally_unit
+
+- name: Forget the superseded Rally daemon service
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: hm_rally_unit.changed

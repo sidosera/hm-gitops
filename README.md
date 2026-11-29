@@ -176,7 +176,7 @@ ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyC
 
 Provisioning does not reboot: reboot when it reports pending kernel arguments, then check with `sudo tuned-adm verify`.
 
-The host is also the benchmark server of minirally, a thin wrapper around Rally (branch `minirally` of a Rally fork, `docs/design/minirally.md` there): the `esrallyd` service runs the stock Rally daemon from the fork's wheel (`uv build` in the fork, passed in `HM_RALLY_WHEEL`) on a pinned standalone CPython 3.13, as the SSH administrator, and joins the Rally coordinator on the client. Both ends use mDNS names after their roles: the host publishes `agent.local` through avahi, and the client `coordinator.local` unless `HM_RALLY_COORDINATOR` names another. Both names resolve when the service starts: restart it after an address changes.
+The host is also the benchmark agent of minirally, a thin wrapper around Rally (branch `minirally` of a Rally fork, `docs/design/minirally.md` there): the client runs each race over SSH as a plain local `esrally race` of the SSH administrator, with its metrics store and inputs forwarded to the host's loopback (`ssh -R 127.0.0.1:...`). `esrally` is the fork's wheel (`uv build` in the fork, passed in `HM_RALLY_WHEEL`) on a pinned standalone CPython 3.13, on the PATH of non-interactive SSH sessions. The host publishes its role's name, `agent.local`, through avahi.
 
 ## Services and networking
 

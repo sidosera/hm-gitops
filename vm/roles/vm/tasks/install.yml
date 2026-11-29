@@ -14,7 +14,7 @@
   - name: Tune the host for measurement
     ansible.builtin.include_tasks: tuning.yml
     when: hm_machine_profile.tuning is defined
-  - name: Run the Rally daemon
+  - name: Run races as the Rally agent
     ansible.builtin.include_tasks: rally.yml
     when: hm_rally | default({}) | length > 0
 - name: Establish private host transport before Kubernetes
