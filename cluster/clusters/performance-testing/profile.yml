@@ -3,7 +3,5 @@ vm_cluster_profile:
   # The benchmark agent of minirally (docs/design/minirally.md in the Rally fork, branch minirally): the client runs
   # each race over SSH as a plain local `esrally race` here, forwarding its metrics store and inputs to loopback.
   rally:
-    # the name this host publishes over mDNS, after its role rather than the machine
-    node: agent.local
     # the fork's wheel on the controller, built with `uv build` in the fork
     wheel: "{{ lookup('ansible.builtin.env', 'HM_RALLY_WHEEL') }}"

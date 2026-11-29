@@ -168,7 +168,7 @@ Host policy lives in shared machine profiles under [vm/profiles/](vm/profiles/);
 
 ```sh
 HM_RALLY_WHEEL=$(ls -t ../rally/dist/esrally-*-py3-none-any.whl | head -1) \
-HM_PERFORMANCE_TESTING_HOST=$(dscacheutil -q host -a name agent.local | awk '/ip_address/{print $2}') \
+HM_PERFORMANCE_TESTING_HOST=$(dscacheutil -q host -a name thinkcentre-m710q.local | awk '/ip_address/{print $2}') \
 ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/vm/ssh_known_hosts" \
   ./vm/k3s-bootstrap.sh \
   -e vm_hosts_file="$PWD/cluster/clusters/performance-testing/hosts.yml" -e hm_action=deploy
@@ -176,7 +176,7 @@ ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyC
 
 Provisioning does not reboot: reboot when it reports pending kernel arguments, then check with `sudo tuned-adm verify`.
 
-The host is also the benchmark agent of minirally, a thin wrapper around Rally (branch `minirally` of a Rally fork, `docs/design/minirally.md` there): the client runs each race over SSH as a plain local `esrally race` of the SSH administrator, with its metrics store and inputs forwarded to the host's loopback (`ssh -R 127.0.0.1:...`). `esrally` is the fork's wheel (`uv build` in the fork, passed in `HM_RALLY_WHEEL`) on a pinned standalone CPython 3.13, on the PATH of non-interactive SSH sessions. The host publishes its role's name, `agent.local`, through avahi.
+The host is also the benchmark agent of minirally, a thin wrapper around Rally (branch `minirally` of a Rally fork, `docs/design/minirally.md` there). minirally runs over ssh, configured in the client's ssh config: each race is a plain local `esrally race` of the SSH administrator, with the client's metrics store and inputs forwarded to the host's loopback (`ssh -R 127.0.0.1:...`). `esrally` is the fork's wheel (`uv build` in the fork, passed in `HM_RALLY_WHEEL`) on a pinned standalone CPython 3.13, on the PATH of non-interactive SSH sessions.
 
 ## Services and networking
 

@@ -1,7 +1,7 @@
 ---
 # The benchmark agent of minirally: the client runs each race over SSH as a plain local `esrally race` of the
 # administrator, from the Rally fork's wheel, with the client's metrics store and inputs forwarded to loopback. The
-# client finds the host by its role's mDNS name, so the host runs avahi. Rally keeps its state in ~/.rally.
+# client reaches the host through its own SSH configuration. Rally keeps its state in ~/.rally.
 - name: Require a Debian-family x86_64 host with systemd for the Rally agent
   ansible.builtin.assert:
     that:
@@ -9,33 +9,6 @@
       - ansible_service_mgr == 'systemd'
       - ansible_architecture == 'x86_64'
     fail_msg: The Rally agent supports Debian-family x86_64 hosts with systemd.
-
-- name: Resolve and publish mDNS names
-  ansible.builtin.apt:
-    name:
-      - avahi-daemon
-      - libnss-mdns
-    state: present
-
-# The host has no fixed address: avahi's own host name follows every address the host gets, where an alias would
-# need a fixed address (/etc/avahi/hosts) or a process of its own (avahi-publish). The machine name stops resolving.
-- name: Publish the role's name over mDNS
-  community.general.ini_file:
-    path: /etc/avahi/avahi-daemon.conf
-    section: server
-    option: host-name
-    value: "{{ hm_rally.node | regex_replace('\\.local$', '') }}"
-    no_extra_spaces: true
-    owner: root
-    group: root
-    mode: '0644'
-  register: hm_rally_avahi
-
-- name: Run avahi at boot
-  ansible.builtin.systemd_service:
-    name: avahi-daemon
-    enabled: true
-    state: "{{ 'restarted' if hm_rally_avahi.changed else 'started' }}"
 
 - name: Create the directories of Rally's Python and wheels
   ansible.builtin.file:

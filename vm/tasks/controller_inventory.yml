@@ -104,12 +104,11 @@
   ansible.builtin.assert:
     that:
       - not hm_kubernetes | bool
-      - vm_cluster_profile.rally.node is match('^[A-Za-z0-9-]+\\.local$')
       - vm_cluster_profile.rally.wheel is match('.*/esrally-[^/]+-py3-none-any\\.whl$')
       - vm_cluster_profile.rally.wheel is file
     fail_msg: >-
-      A Rally agent runs on a host without Kubernetes, under an mDNS name, from a Rally wheel on the controller:
-      set HM_RALLY_WHEEL to the wheel that `uv build` made in the Rally fork.
+      A Rally agent runs on a host without Kubernetes from a Rally wheel on the controller: set HM_RALLY_WHEEL to
+      the wheel that `uv build` made in the Rally fork.
   when:
     - hm_action == 'deploy'
     - vm_cluster_profile.rally is defined
