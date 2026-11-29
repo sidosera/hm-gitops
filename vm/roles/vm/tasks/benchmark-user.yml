@@ -1,0 +1,66 @@
+---
+# The user that runs benchmark experiments over SSH. An experiment lives exactly as long as the SSH session that
+# started it: logind ends every process of the user's session when the session closes, including processes that
+# detach from it (a benchmark driver's daemons, the system under test), because they stay in the session's cgroup.
+# Other users' sessions keep their processes.
+- name: Require systemd for the benchmark user
+  ansible.builtin.assert:
+    that:
+      - ansible_service_mgr == 'systemd'
+    fail_msg: The benchmark user needs systemd-logind.
+
+- name: Create the benchmark user
+  ansible.builtin.user:
+    name: "{{ hm_benchmark_user }}"
+    shell: /bin/bash
+    create_home: true
+  register: hm_benchmark_account
+
+- name: Look up the administrator's home
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ ansible_user }}"
+
+# The people who administer the host run the experiments, with the same keys.
+- name: Create the benchmark user's SSH directory
+  ansible.builtin.file:
+    path: "{{ hm_benchmark_account.home }}/.ssh"
+    state: directory
+    owner: "{{ hm_benchmark_user }}"
+    group: "{{ hm_benchmark_user }}"
+    mode: '0700'
+
+- name: Authorize the administrator's keys for the benchmark user
+  ansible.builtin.copy:
+    src: "{{ ansible_facts.getent_passwd[ansible_user][4] }}/.ssh/authorized_keys"
+    dest: "{{ hm_benchmark_account.home }}/.ssh/authorized_keys"
+    remote_src: true
+    owner: "{{ hm_benchmark_user }}"
+    group: "{{ hm_benchmark_user }}"
+    mode: '0600'
+
+- name: Create the logind drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: End the benchmark user's processes with their session
+  ansible.builtin.copy:
+    dest: /etc/systemd/logind.conf.d/50-hm-benchmark-user.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Login]
+      KillUserProcesses=yes
+      KillOnlyUsers={{ hm_benchmark_user }}
+  register: hm_benchmark_logind
+
+- name: Reload logind
+  ansible.builtin.systemd_service:
+    name: systemd-logind
+    state: reloaded
+  when: hm_benchmark_logind.changed

@@ -197,6 +197,7 @@
     hm_machine_profile: "{{ vm_machine_profile }}"
     # the wheel relative to the controller working directory, as Ansible would look it up in the role
     hm_rally: "{{ vm_cluster_profile.rally | combine({'wheel': vm_cluster_profile.rally.wheel | realpath}) if vm_cluster_profile.rally is defined else {} }}"
+    hm_benchmark_user: "{{ vm_cluster_profile.benchmark_user | default('') }}"
     hm_kubernetes: "{{ hm_kubernetes }}"
     hm_action: "{{ hm_action }}"
   loop: "{{ vm_hosts + (vm_agent_hosts | default([])) }}"

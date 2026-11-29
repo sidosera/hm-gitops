@@ -5,3 +5,6 @@ vm_cluster_profile:
   rally:
     # the fork's wheel on the controller, built with `uv build` in the fork
     wheel: "{{ lookup('ansible.builtin.env', 'HM_RALLY_WHEEL') }}"
+  # Benchmark experiments run over SSH as this user; logind ends all of an experiment's processes when its SSH
+  # session closes.
+  benchmark_user: rally

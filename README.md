@@ -178,6 +178,8 @@ Provisioning does not reboot: reboot when it reports pending kernel arguments, t
 
 The host is also the benchmark agent of minirally, a thin wrapper around Rally (branch `minirally` of a Rally fork, `docs/design/minirally.md` there). minirally runs over ssh, configured in the client's ssh config: each race is a plain local `esrally race` of the SSH administrator, with the client's metrics store and inputs forwarded to the host's loopback (`ssh -R 127.0.0.1:...`). `esrally` is the fork's wheel (`uv build` in the fork, passed in `HM_RALLY_WHEEL`) on a pinned standalone CPython 3.13, on the PATH of non-interactive SSH sessions.
 
+Benchmark experiments run over SSH as the cluster's `benchmark_user` (`rally`), with the administrator's keys. An experiment lives exactly as long as its SSH session: logind ends every process of that user's session when the session closes (`KillUserProcesses` for that user only), including processes that detach from the session, so a dropped connection leaves nothing running. Other users' sessions are not affected.
+
 ## Services and networking
 
 Gateway's Russian deployment sends `.ru` domains (including subdomains) and configured exceptions through Russian egress. Other destinations use the private relay `proxy-service.hm.svc.cluster.local:10443` for UK egress. Relay failure does not fall back to Russian direct egress. Edit routing in [zone overlays](services/gateway/overlays/), not client profiles.
