@@ -168,7 +168,7 @@ Host policy lives in shared machine profiles under [vm/profiles/](vm/profiles/);
 
 ```sh
 HM_RALLY_WHEEL=$(ls -t ../rally/dist/esrally-*-py3-none-any.whl | head -1) \
-HM_PERFORMANCE_TESTING_HOST=$(dscacheutil -q host -a name thinkcentre-m710q.local | awk '/ip_address/{print $2}') \
+HM_PERFORMANCE_TESTING_HOST=$(dscacheutil -q host -a name agent.local | awk '/ip_address/{print $2}') \
 ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/vm/ssh_known_hosts" \
   ./vm/k3s-bootstrap.sh \
   -e vm_hosts_file="$PWD/cluster/clusters/performance-testing/hosts.yml" -e hm_action=deploy
@@ -176,7 +176,7 @@ ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyC
 
 Provisioning does not reboot: reboot when it reports pending kernel arguments, then check with `sudo tuned-adm verify`.
 
-The host is also the benchmark server of minirally, a thin wrapper around Rally (branch `minirally` of a Rally fork, `docs/design/minirally.md` there): the `esrallyd` service runs the stock Rally daemon from the fork's wheel (`uv build` in the fork, passed in `HM_RALLY_WHEEL`) on a pinned standalone CPython 3.13, as the SSH administrator, and joins the Rally coordinator on the client by mDNS name, `Sergeys-MacBook-Pro.local` unless `HM_RALLY_COORDINATOR` names another. Both names resolve when the service starts: restart it after an address changes.
+The host is also the benchmark server of minirally, a thin wrapper around Rally (branch `minirally` of a Rally fork, `docs/design/minirally.md` there): the `esrallyd` service runs the stock Rally daemon from the fork's wheel (`uv build` in the fork, passed in `HM_RALLY_WHEEL`) on a pinned standalone CPython 3.13, as the SSH administrator, and joins the Rally coordinator on the client. Both ends use mDNS names after their roles: the host publishes `agent.local` through avahi, and the client `coordinator.local` unless `HM_RALLY_COORDINATOR` names another. Both names resolve when the service starts: restart it after an address changes.
 
 ## Services and networking
 

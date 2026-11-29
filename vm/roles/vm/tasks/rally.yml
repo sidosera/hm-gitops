@@ -1,7 +1,7 @@
 ---
 # The benchmark server of minirally: the stock Rally daemon, esrallyd, from the Rally fork's wheel, as a service of the
 # administrator. It finds the coordinator on the client and is found by it through mDNS names, so the host runs avahi
-# with the nss-mdns resolver. Rally keeps its state in the administrator's ~/.rally.
+# with the nss-mdns resolver and publishes its role's name. Rally keeps its state in the administrator's ~/.rally.
 - name: Require a Debian-family x86_64 host with systemd for the Rally daemon
   ansible.builtin.assert:
     that:
@@ -17,11 +17,25 @@
       - libnss-mdns
     state: present
 
+# The host has no fixed address: avahi's own host name follows every address the host gets, where an alias would
+# need a fixed address (/etc/avahi/hosts) or a process of its own (avahi-publish). The machine name stops resolving.
+- name: Publish the role's name over mDNS
+  community.general.ini_file:
+    path: /etc/avahi/avahi-daemon.conf
+    section: server
+    option: host-name
+    value: "{{ hm_rally.node | regex_replace('\\.local$', '') }}"
+    no_extra_spaces: true
+    owner: root
+    group: root
+    mode: '0644'
+  register: hm_rally_avahi
+
 - name: Run avahi at boot
   ansible.builtin.systemd_service:
     name: avahi-daemon
     enabled: true
-    state: started
+    state: "{{ 'restarted' if hm_rally_avahi.changed else 'started' }}"
 
 - name: Create the directories of Rally's Python and wheels
   ansible.builtin.file:
