@@ -1,0 +1,53 @@
+---
+# Tailscale gives the host a stable private address that does not depend on the network its clients are on, so an
+# operator can reach it, and keep an SSH session to it, from outside the LAN. The node joins a tailnet only when an
+# auth key is passed at deploy time (-e hm_tailscale_auth_key=...); otherwise an operator joins it by hand with
+# `sudo tailscale up --accept-dns=false`. The host keeps its own DNS settings.
+- name: Require a Debian-family host for Tailscale
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == 'Debian'
+    fail_msg: The Tailscale task installs from the Tailscale apt repository.
+
+- name: Install the Tailscale archive key
+  ansible.builtin.get_url:
+    url: "https://pkgs.tailscale.com/stable/{{ ansible_distribution | lower }}/{{ ansible_distribution_release }}.noarmor.gpg"
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Add the Tailscale apt repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/tailscale.list
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/{{ ansible_distribution | lower }} {{ ansible_distribution_release }} main
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: tailscale
+    state: present
+    update_cache: true
+
+- name: Run the Tailscale daemon
+  ansible.builtin.systemd_service:
+    name: tailscaled
+    enabled: true
+    state: started
+
+- name: Read the Tailscale state
+  ansible.builtin.command: tailscale status --json
+  register: hm_tailscale_status
+  changed_when: false
+  failed_when: false
+
+- name: Join the tailnet
+  ansible.builtin.command: >-
+    tailscale up --accept-dns=false --auth-key={{ hm_tailscale_auth_key }}
+  no_log: true
+  when:
+    - hm_tailscale_auth_key | default('') | length > 0
+    - (hm_tailscale_status.stdout | default('{}') | from_json).BackendState | default('') != 'Running'

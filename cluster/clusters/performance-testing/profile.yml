@@ -8,3 +8,5 @@ vm_cluster_profile:
   # Benchmark experiments run over SSH as this user; logind ends all of an experiment's processes when its SSH
   # session closes.
   benchmark_user: rally
+  # Operators run experiments from outside the LAN too; the host joins a tailnet for a stable address.
+  tailscale: true

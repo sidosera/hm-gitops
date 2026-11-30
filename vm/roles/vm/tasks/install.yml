@@ -20,6 +20,9 @@
   - name: Benchmark user whose processes end with its SSH session
     ansible.builtin.include_tasks: benchmark-user.yml
     when: hm_benchmark_user | default('') | length > 0
+  - name: Private address reachable from outside the LAN
+    ansible.builtin.include_tasks: tailscale.yml
+    when: hm_tailscale | default(false) | bool
 - name: Establish private host transport before Kubernetes
   ansible.builtin.include_tasks: private-network.yml
   when: hm_kubernetes | default(true) | bool
