@@ -110,6 +110,8 @@
       [Service]
       User={{ hm_benchmark_user }}
       Group={{ hm_benchmark_user }}
+      # the package's unit sets the home of its own user; the agent keeps its job sockets there
+      Environment=HOME={{ ansible_facts.getent_passwd[hm_benchmark_user][4] }}
       KillMode=control-group
   register: hm_buildkite_agent_unit
 
