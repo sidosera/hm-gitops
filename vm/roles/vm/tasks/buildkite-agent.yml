@@ -55,6 +55,15 @@
     - builds
     - hooks
 
+# The agent runs as the benchmark user, which must reach its configuration; the file itself stays private.
+- name: Open the Buildkite agent's configuration directory
+  ansible.builtin.file:
+    path: /etc/buildkite-agent
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
 # The configuration holds the agent token, so only root and the benchmark user read it.
 - name: Configure the Buildkite agent
   ansible.builtin.copy:
