@@ -180,6 +180,8 @@ The host is also the benchmark agent of minirally, a thin wrapper around Rally (
 
 Benchmark experiments run over SSH as the cluster's `benchmark_user` (`rally`), with the administrator's keys. An experiment lives exactly as long as its SSH session: logind ends every process of that user's session when the session closes (`KillUserProcesses` for that user only), including processes that detach from the session, so a dropped connection leaves nothing running. Other users' sessions are not affected.
 
+The host also runs a Buildkite agent (`buildkite_agent` in the profile) that takes benchmark jobs from the `bench` queue one at a time and runs them as `benchmark_user`. It only connects out to Buildkite, clones nothing (jobs bring their inputs as artifacts) and runs no plugins or repository hooks. Register it once by adding `-e hm_buildkite_agent_token=<agent token>` to the deploy command; later deploys keep the registration.
+
 ## Services and networking
 
 Gateway's Russian deployment sends `.ru` domains (including subdomains) and configured exceptions through Russian egress. Other destinations use the private relay `proxy-service.hm.svc.cluster.local:10443` for UK egress. Relay failure does not fall back to Russian direct egress. Edit routing in [zone overlays](services/gateway/overlays/), not client profiles.

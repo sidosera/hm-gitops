@@ -10,3 +10,8 @@ vm_cluster_profile:
   benchmark_user: rally
   # Operators run experiments from outside the LAN too; the host joins a tailnet for a stable address.
   tailscale: true
+  # Benchmark jobs come from Buildkite: the agent connects out, takes one job at a time from this queue and runs it as
+  # benchmark_user. Register it by passing -e hm_buildkite_agent_token=... once at deploy time.
+  buildkite_agent:
+    queue: bench
+    version: 4.14.0

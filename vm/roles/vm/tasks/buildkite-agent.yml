@@ -1,0 +1,120 @@
+---
+# A Buildkite agent that runs benchmark jobs on this host, one at a time, as the benchmark user. The agent only
+# connects out to Buildkite, so the host needs no inbound access, and a job keeps running when the client that
+# submitted it goes away. Jobs bring everything they need as build artifacts, so the agent never clones a repository,
+# runs no plugins and no hooks from repositories.
+#
+# The agent registers only when an agent token is passed at deploy time (-e hm_buildkite_agent_token=...). Without
+# one, an existing configuration is kept, and a host that has none gets the agent installed but not started.
+- name: Require a Debian-family host with systemd for the Buildkite agent
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == 'Debian'
+      - ansible_service_mgr == 'systemd'
+      - hm_benchmark_user | default('') | length > 0
+    fail_msg: The Buildkite agent task installs from the Buildkite apt repository and runs jobs as the benchmark user.
+
+- name: Install the Buildkite archive key
+  ansible.builtin.shell: >-
+    set -o pipefail &&
+    curl -fsSL https://keys.openpgp.org/vks/v1/by-fingerprint/32A37959C2FA5C3C99EFBC32A79206696452D198 |
+    gpg --dearmor --yes -o /usr/share/keyrings/buildkite-agent-archive-keyring.gpg
+  args:
+    executable: /bin/bash
+    creates: /usr/share/keyrings/buildkite-agent-archive-keyring.gpg
+
+- name: Add the Buildkite apt repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/buildkite-agent.list
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      deb [signed-by=/usr/share/keyrings/buildkite-agent-archive-keyring.gpg] https://apt.buildkite.com/buildkite-agent stable main
+
+- name: Install the Buildkite agent
+  ansible.builtin.apt:
+    name: "buildkite-agent={{ hm_buildkite_agent_version }}*"
+    state: present
+    update_cache: true
+  register: hm_buildkite_agent_package
+
+- name: Look up the benchmark user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ hm_benchmark_user }}"
+
+- name: Create the agent's directories in the benchmark user's home
+  ansible.builtin.file:
+    path: "{{ ansible_facts.getent_passwd[hm_benchmark_user][4] }}/.buildkite-agent/{{ item }}"
+    state: directory
+    owner: "{{ hm_benchmark_user }}"
+    group: "{{ hm_benchmark_user }}"
+    mode: '0700'
+  loop:
+    - builds
+    - hooks
+
+# The configuration holds the agent token, so only root and the benchmark user read it.
+- name: Configure the Buildkite agent
+  ansible.builtin.copy:
+    dest: /etc/buildkite-agent/buildkite-agent.cfg
+    owner: root
+    group: "{{ hm_benchmark_user }}"
+    mode: '0640'
+    content: |
+      # managed by hm-gitops
+      token="{{ hm_buildkite_agent_token }}"
+      name="%hostname"
+      # one job at a time: a benchmark needs the whole host
+      spawn=1
+      tags="queue={{ hm_buildkite_queue }}"
+      build-path="{{ ansible_facts.getent_passwd[hm_benchmark_user][4] }}/.buildkite-agent/builds"
+      hooks-path="{{ ansible_facts.getent_passwd[hm_benchmark_user][4] }}/.buildkite-agent/hooks"
+      # jobs carry their inputs as artifacts; nothing is cloned and nothing from a repository runs here
+      skip-checkout=true
+      no-plugins=true
+      no-local-hooks=true
+      # time for a cancelled benchmark to stop Elasticsearch before it is killed
+      cancel-signal-timeout=60
+  no_log: true
+  when: hm_buildkite_agent_token | default('') | length > 0
+  register: hm_buildkite_agent_config
+
+- name: Create the Buildkite agent unit drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/buildkite-agent.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# Jobs run as the benchmark user, whose home holds the caches of earlier jobs. Stopping the service ends every process
+# that a job started, including those that detach from it.
+- name: Run the Buildkite agent as the benchmark user
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/buildkite-agent.service.d/50-hm-benchmark-user.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Service]
+      User={{ hm_benchmark_user }}
+      Group={{ hm_benchmark_user }}
+      KillMode=control-group
+  register: hm_buildkite_agent_unit
+
+- name: Read the Buildkite agent configuration
+  # the package's own configuration has a placeholder token; only one written here registers
+  ansible.builtin.command: grep -qx '# managed by hm-gitops' /etc/buildkite-agent/buildkite-agent.cfg
+  register: hm_buildkite_agent_registered
+  changed_when: false
+  failed_when: false
+
+- name: Run the Buildkite agent
+  ansible.builtin.systemd_service:
+    name: buildkite-agent
+    enabled: true
+    state: "{{ 'restarted' if (hm_buildkite_agent_package.changed or hm_buildkite_agent_config.changed or hm_buildkite_agent_unit.changed) else 'started' }}"
+    daemon_reload: true
+  when: hm_buildkite_agent_registered.rc == 0
