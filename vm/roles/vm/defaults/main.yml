@@ -30,7 +30,3 @@ hm_sops_age_recipient: age1xpd0gspqq4d2neww2gwerv8p7mt2v7lyuazk5mmz2677my9rp93qd
 hm_optional_systemd_units: []
 hm_optional_openrc_services: []
 
-# Rally supports CPython up to 3.13, newer than Debian-family hosts may ship: a pinned standalone build.
-hm_rally_python_version: 3.13.18
-hm_rally_python_url: https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.13.18%2B20261124-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
-hm_rally_python_checksum: sha256:b56ceb4fc1d8f0c49b7bd4dc91cd176bad7b86a88b9fc509bae6b10b3ee36692

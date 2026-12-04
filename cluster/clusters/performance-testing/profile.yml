@@ -1,14 +1,8 @@
 vm_cluster_profile:
   machine_profile: quiet-machine-i7-7700-3100mhz
-  # The benchmark agent of minirally (docs/design/minirally.md in the Rally fork, branch minirally): the client runs
-  # each race over SSH as a plain local `esrally race` here, forwarding its metrics store and inputs to loopback.
-  rally:
-    # the fork's wheel on the controller, built with `uv build` in the fork
-    wheel: "{{ lookup('ansible.builtin.env', 'HM_RALLY_WHEEL') }}"
-  # Benchmark experiments run over SSH as this user; logind ends all of an experiment's processes when its SSH
-  # session closes.
+  # The user that runs benchmark jobs; minirally's tracks keep their datasets in its home.
   benchmark_user: rally
-  # Operators run experiments from outside the LAN too; the host joins a tailnet for a stable address.
+  # Operators reach the host from outside the LAN too; the host joins a tailnet for a stable address.
   tailscale: true
   # Benchmark jobs come from Buildkite: the agent connects out, takes one job at a time from this queue and runs it as
   # benchmark_user. Register it by passing -e hm_buildkite_agent_token=... once at deploy time.

@@ -167,7 +167,6 @@ Host policy lives in shared machine profiles under [vm/profiles/](vm/profiles/);
 [quiet-machine-i7-7700-3100mhz](vm/profiles/quiet-machine-i7-7700-3100mhz.yml) is a quiet machine for performance measurement, named after the hardware class and clock it was measured on: a fixed CPU clock and no power saving through a tuned profile, the kernel command line through a grub drop-in, device power management through a udev rule, no background jobs, and hardware counters open to profilers. The `performance-testing` cluster runs it on one home-network host without a fixed address, so its SSH key is pinned by name and its current IPv4 comes from the environment:
 
 ```sh
-HM_RALLY_WHEEL=$(ls -t ../rally/dist/esrally-*-py3-none-any.whl | head -1) \
 HM_PERFORMANCE_TESTING_HOST=$(dscacheutil -q host -a name thinkcentre-m710q.local | awk '/ip_address/{print $2}') \
 ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$PWD/vm/ssh_known_hosts" \
   ./vm/k3s-bootstrap.sh \
@@ -176,11 +175,7 @@ ANSIBLE_SSH_ARGS="-o ControlMaster=auto -o ControlPersist=120s -o StrictHostKeyC
 
 Provisioning does not reboot: reboot when it reports pending kernel arguments, then check with `sudo tuned-adm verify`.
 
-The host is also the benchmark agent of minirally, a thin wrapper around Rally (branch `minirally` of a Rally fork, `docs/design/minirally.md` there). minirally runs over ssh, configured in the client's ssh config: each race is a plain local `esrally race` of the SSH administrator, with the client's metrics store and inputs forwarded to the host's loopback (`ssh -R 127.0.0.1:...`). `esrally` is the fork's wheel (`uv build` in the fork, passed in `HM_RALLY_WHEEL`) on a pinned standalone CPython 3.13, on the PATH of non-interactive SSH sessions.
-
-Benchmark experiments run over SSH as the cluster's `benchmark_user` (`rally`), with the administrator's keys. An experiment lives exactly as long as its SSH session: logind ends every process of that user's session when the session closes (`KillUserProcesses` for that user only), including processes that detach from the session, so a dropped connection leaves nothing running. Other users' sessions are not affected.
-
-The host also runs a Buildkite agent (`buildkite_agent` in the profile) that takes benchmark jobs from the `bench` queue one at a time and runs them as `benchmark_user`. It only connects out to Buildkite, clones nothing (jobs bring their inputs as artifacts) and runs no plugins or repository hooks. Register it once by adding `-e hm_buildkite_agent_token=<agent token>` to the deploy command; later deploys keep the registration.
+The host is the benchmark agent of minirally (sidosera/minirally), a thin orchestrator around Rally. It runs a Buildkite agent (`buildkite_agent` in the profile) that takes benchmark jobs from the `bench` queue one at a time and runs them as the cluster's `benchmark_user` (`rally`); stopping the service ends every process of a job, also those that detach from it. The agent only connects out to Buildkite, clones nothing (jobs bring their inputs, Rally included, as artifacts) and runs no plugins or repository hooks. Register it once by adding `-e hm_buildkite_agent_token=<agent token>` to the deploy command; later deploys keep the registration.
 
 ## Services and networking
 

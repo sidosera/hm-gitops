@@ -14,10 +14,7 @@
   - name: Tune the host for measurement
     ansible.builtin.include_tasks: tuning.yml
     when: hm_machine_profile.tuning is defined
-  - name: Run races as the Rally agent
-    ansible.builtin.include_tasks: rally.yml
-    when: hm_rally | default({}) | length > 0
-  - name: Benchmark user whose processes end with its SSH session
+  - name: Benchmark user
     ansible.builtin.include_tasks: benchmark-user.yml
     when: hm_benchmark_user | default('') | length > 0
   - name: Private address reachable from outside the LAN
